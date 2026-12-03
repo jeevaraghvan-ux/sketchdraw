@@ -2,27 +2,29 @@
 @config "../tailwind.config.js";
 
 @theme {
-  --color-dark-900: #14161C;
-  --color-dark-850: #1A1D24;
-  --color-dark-800: #222630;
-  --color-dark-750: #282C38;
-  --color-dark-700: #323746;
-  --color-dark-600: #404658;
+  --color-dark-900: #F4F1EA;
+  --color-dark-850: #FFFFFF;
+  --color-dark-800: #F8FAFC;
+  --color-dark-750: #F1F5F9;
+  --color-dark-700: #E2E8F0;
+  --color-dark-600: #CBD5E1;
 
-  --color-brand-cyan: #5294A6;
-  --color-brand-neon: #4F8F7A;
-  --color-brand-orange: #B85333;
-  --color-brand-yellow: #B59A57;
-  --color-brand-blue: #4A6B82;
+  --color-brand-cyan: #0EA5E9;
+  --color-brand-neon: #10B981;
+  --color-brand-orange: #F97316;
+  --color-brand-yellow: #F59E0B;
+  --color-brand-blue: #3B82F6;
+  --color-brand-pink: #F43F5E;
+  --color-brand-purple: #8B5CF6;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  background-color: #1A1D24;
-  color: #F1F5F9;
+  background-color: #FAF8F4;
+  color: #0F172A;
   font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
   min-height: 100vh;
 }
@@ -33,70 +35,45 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B0F17;
+  background: #F1EFE9;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1F293D;
+  background: #CBD5E1;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2A364F;
+  background: #94A3B8;
 }
 
-/* Drafting Grid & Atelier Textures */
+/* Light Studio Drafting Grid */
 .drafting-grid {
   background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
   background-size: 28px 28px;
 }
 
 .drafting-subgrid {
   background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    linear-gradient(to right, rgba(14, 165, 233, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 165, 233, 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgba(244, 63, 94, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244, 63, 94, 0.07) 1px, transparent 1px);
   background-size: 14px 14px, 14px 14px, 70px 70px, 70px 70px;
 }
 
-.blueprint-grid {
-  background-image: 
-    linear-gradient(to right, rgba(0, 229, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 229, 255, 0.06) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
 .riso-stamp {
-  box-shadow: 4px 4px 0px 0px #B85333;
+  box-shadow: 4px 4px 0px 0px #0F172A;
 }
 
 .drafting-stamp {
-  box-shadow: 4px 4px 0px 0px #5294A6;
+  box-shadow: 4px 4px 0px 0px #0EA5E9;
 }
 
-.parchment-stamp {
-  box-shadow: 4px 4px 0px 0px rgba(246, 242, 233, 0.2);
-}
-
-/* Glow effects */
-.glow-purple {
-  box-shadow: 0 0 25px -5px rgba(139, 92, 246, 0.4);
-}
-.glow-cyan {
-  box-shadow: 0 0 25px -5px rgba(6, 182, 212, 0.4);
-}
-.glow-orange {
-  box-shadow: 0 0 25px -5px rgba(249, 115, 22, 0.4);
-}
-.glow-pink {
-  box-shadow: 0 0 25px -5px rgba(236, 72, 153, 0.4);
-}
-
-/* Solid studio panels */
+/* Crisp colorful studio panel */
 .glass-panel {
-  background: #111622;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.1);
 }
 
 /* Canvas Crosshair */
@@ -105,7 +82,7 @@ body {
 }
 
 .gradient-text-fire {
-  background: linear-gradient(135deg, #B85333 0%, #B59A57 100%);
+  background: linear-gradient(135deg, #F43F5E 0%, #F59E0B 50%, #0EA5E9 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }

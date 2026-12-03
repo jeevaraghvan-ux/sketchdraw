@@ -1,14 +1,36 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { 
-  PenTool, Edit2, Highlighter, Brush, Eraser, Minus, 
-  Square, Circle, ArrowUpRight, PaintBucket, Undo2, Redo2, 
-  Trash2, Download, Copy, Grid, Check, Sparkles, Flame 
+import {
+  PenTool,
+  Edit2,
+  Highlighter,
+  Brush,
+  Eraser,
+  Minus,
+  Square,
+  Circle,
+  ArrowUpRight,
+  PaintBucket,
+  Undo2,
+  Redo2,
+  Trash2,
+  Download,
+  Copy,
+  Grid,
+  Check,
+  Sparkles,
+  Flame,
+  Plus
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type { DrawingSurface, DrawingTool, UserProfile } from '../types';
-import { drawPhysicsStroke, floodFill, createSurfaceTexture } from '../services/drawingPhysics';
+import {
+  drawPhysicsStroke,
+  floodFill,
+  createSurfaceTexture,
+  getSurfaceDragFactor
+} from '../services/drawingPhysics';
 import type { Point } from '../services/drawingPhysics';
-import { recordDailyDrawing } from '../services/supabase';
+import { recordDailyDrawing, savePadToCloud, getLocalDateKey } from '../services/supabase';
 
 interface PadProps {
   initialSurface?: DrawingSurface;
@@ -23,32 +45,56 @@ interface PadProps {
 }
 
 const COLOR_PALETTE = [
+  { name: 'Charcoal Ink', hex: '#0F172A' },
+  { name: 'Cerulean Sky', hex: '#0EA5E9' },
+  { name: 'Coral Red', hex: '#F43F5E' },
+  { name: 'Violet Ink', hex: '#8B5CF6' },
+  { name: 'Tangerine', hex: '#F97316' },
+  { name: 'Marigold Gold', hex: '#F59E0B' },
+  { name: 'Emerald Leaf', hex: '#10B981' },
+  { name: 'Cobalt Blue', hex: '#2563EB' },
+  { name: 'Lime Leaf', hex: '#65A30D' },
+  { name: 'Teal Studio', hex: '#0D9488' },
+  { name: 'Warm Slate', hex: '#64748B' },
   { name: 'Pure White', hex: '#FFFFFF' },
-  { name: 'Electric Cyan', hex: '#06B6D4' },
-  { name: 'Neon Pink', hex: '#EC4899' },
-  { name: 'Violet Dream', hex: '#8B5CF6' },
-  { name: 'Sunset Orange', hex: '#F97316' },
-  { name: 'Golden Amber', hex: '#FBBF24' },
-  { name: 'Emerald Glow', hex: '#10B981' },
-  { name: 'Sky Blue', hex: '#38BDF8' },
-  { name: 'Lime Acid', hex: '#84CC16' },
-  { name: 'Hot Coral', hex: '#F43F5E' },
-  { name: 'Cool Slate', hex: '#94A3B8' },
-  { name: 'Charcoal Deep', hex: '#1E293B' },
 ];
 
+function createPadId(): string {
+  return `pad-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function generatePadThumbnail(
+  canvas: HTMLCanvasElement,
+  surface: DrawingSurface
+): string | null {
+  try {
+    const thumb = document.createElement('canvas');
+    thumb.width = 360;
+    thumb.height = 220;
+    const tCtx = thumb.getContext('2d');
+    if (!tCtx) return null;
+
+    const tex = createSurfaceTexture(surface);
+    tCtx.fillStyle = tex.backgroundColor;
+    tCtx.fillRect(0, 0, thumb.width, thumb.height);
+    tCtx.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+    return thumb.toDataURL('image/jpeg', 0.68);
+  } catch {
+    return null;
+  }
+}
+
 export const Pad: React.FC<PadProps> = ({
-  initialSurface = 'whiteboard',
-  initialTool = 'pen',
-  initialColor = '#06B6D4',
-  initialWidth = 3,
+  initialSurface = 'paper',
+  initialTool = 'pencil',
+  initialColor = '#0EA5E9',
+  initialWidth = 4,
   activeTechniquePrompt,
   onClearTechniquePrompt,
   user,
   onStreakUpdated,
   onOpenAuth
 }) => {
-  // Surface and Tool State
   const [surface, setSurface] = useState<DrawingSurface>(initialSurface);
   const [tool, setTool] = useState<DrawingTool>(initialTool);
   const [color, setColor] = useState<string>(initialColor);
@@ -57,59 +103,56 @@ export const Pad: React.FC<PadProps> = ({
   const [showGrid, setShowGrid] = useState<boolean>(false);
   const [customColor, setCustomColor] = useState<string>(initialColor);
 
-  // Canvas Refs
+  // Active Pad identity & auto-sync state
+  const [padId, setPadId] = useState<string>(() => createPadId());
+  const strokeCountRef = useRef<number>(0);
+  const hasLoggedPadStreakRef = useRef<boolean>(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const [syncLabel, setSyncLabel] = useState<string | null>(null);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Drawing state
   const isDrawingRef = useRef<boolean>(false);
   const lastPointRef = useRef<Point | null>(null);
   const startShapePointRef = useRef<Point | null>(null);
 
-  // History Undo/Redo stack
   const historyRef = useRef<ImageData[]>([]);
   const historyIndexRef = useRef<number>(-1);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
-  // Notifications & UI
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
-  const [isSavingStreak, setIsSavingStreak] = useState(false);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+    setTimeout(() => setToastMessage(null), 3200);
+  }, []);
 
-  // Update undo/redo buttons state
-  const updateHistoryButtons = () => {
+  const updateHistoryButtons = useCallback(() => {
     setCanUndo(historyIndexRef.current > 0);
     setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
-  };
+  }, []);
 
   const saveHistoryState = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || canvas.width === 0 || canvas.height === 0) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    
-    // Discard any redos
     historyRef.current = historyRef.current.slice(0, historyIndexRef.current + 1);
     historyRef.current.push(imgData);
 
-    // Limit history stack size to 25
     if (historyRef.current.length > 25) {
       historyRef.current.shift();
     }
     historyIndexRef.current = historyRef.current.length - 1;
     updateHistoryButtons();
-  }, []);
+  }, [updateHistoryButtons]);
 
-  // Initialize Canvas
   const initCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     const previewCanvas = previewCanvasRef.current;
@@ -118,12 +161,9 @@ export const Pad: React.FC<PadProps> = ({
 
     const rect = container.getBoundingClientRect();
     const width = Math.floor(rect.width);
-    const height = Math.max(550, Math.floor(window.innerHeight - 200));
-
-    // Support Retina displays
+    const height = Math.max(550, Math.floor(window.innerHeight - 210));
     const dpr = window.devicePixelRatio || 1;
 
-    // Save previous drawing if canvas already has content
     let prevData: ImageData | null = null;
     if (canvas.width > 0 && canvas.height > 0) {
       const ctx = canvas.getContext('2d');
@@ -155,7 +195,6 @@ export const Pad: React.FC<PadProps> = ({
       if (prevData) {
         ctx.putImageData(prevData, 0, 0);
       } else {
-        // First state
         saveHistoryState();
       }
     }
@@ -165,21 +204,40 @@ export const Pad: React.FC<PadProps> = ({
     initCanvas();
     const handleResize = () => initCanvas();
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
   }, [initCanvas]);
 
-  // Sync external presets when navigated from Discover
-  useEffect(() => {
-    if (initialSurface) setSurface(initialSurface);
-    if (initialTool) setTool(initialTool);
-    if (initialColor) {
-      setColor(initialColor);
-      setCustomColor(initialColor);
-    }
-    if (initialWidth) setSize(initialWidth);
-  }, [initialSurface, initialTool, initialColor, initialWidth]);
+  const handleUndo = useCallback(() => {
+    if (historyIndexRef.current > 0) {
+      historyIndexRef.current -= 1;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
-  // Keyboard Shortcuts (Ctrl+Z, Ctrl+Y, B, E, etc.)
+      const previousState = historyRef.current[historyIndexRef.current];
+      ctx.putImageData(previousState, 0, 0);
+      updateHistoryButtons();
+    }
+  }, [updateHistoryButtons]);
+
+  const handleRedo = useCallback(() => {
+    if (historyIndexRef.current < historyRef.current.length - 1) {
+      historyIndexRef.current += 1;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const nextState = historyRef.current[historyIndexRef.current];
+      ctx.putImageData(nextState, 0, 0);
+      updateHistoryButtons();
+    }
+  }, [updateHistoryButtons]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -207,36 +265,56 @@ export const Pad: React.FC<PadProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [handleUndo, handleRedo]);
 
-  // Undo / Redo logic
-  const handleUndo = () => {
-    if (historyIndexRef.current > 0) {
-      historyIndexRef.current -= 1;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+  // Automatically save the created pad & update daily streak (no manual upload needed!)
+  const schedulePadSyncAndAutoStreak = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-      const previousState = historyRef.current[historyIndexRef.current];
-      ctx.putImageData(previousState, 0, 0);
-      updateHistoryButtons();
+    strokeCountRef.current += 1;
+    const currentPadId = padId;
+    const currentStrokes = strokeCountRef.current;
+    const artistName = user?.name ? `${user.name}'s ` : '';
+    const padTitle =
+      activeTechniquePrompt || `${artistName}${surface.toUpperCase()} Pad`;
+
+    // First stroke on a new pad for a signed-in user automatically counts toward today's streak
+    if (user && !hasLoggedPadStreakRef.current) {
+      hasLoggedPadStreakRef.current = true;
+      void recordDailyDrawing(padTitle, surface).then((result) => {
+        if (result.updatedProfile) {
+          onStreakUpdated(result.updatedProfile, result.message);
+          if (result.streakIncremented) {
+            confetti({
+              particleCount: 70,
+              spread: 65,
+              origin: { y: 0.72 },
+              colors: ['#0EA5E9', '#F43F5E', '#F59E0B', '#10B981']
+            });
+            showToast(result.message);
+          }
+        }
+      });
     }
-  };
 
-  const handleRedo = () => {
-    if (historyIndexRef.current < historyRef.current.length - 1) {
-      historyIndexRef.current += 1;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const nextState = historyRef.current[historyIndexRef.current];
-      ctx.putImageData(nextState, 0, 0);
-      updateHistoryButtons();
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
     }
-  };
+    setSyncLabel('Saving pad...');
+    saveTimerRef.current = window.setTimeout(async () => {
+      const thumb = generatePadThumbnail(canvas, surface);
+      const { savedToCloud } = await savePadToCloud({
+        id: currentPadId,
+        user,
+        title: padTitle,
+        surface,
+        thumbnailData: thumb,
+        strokeCount: currentStrokes,
+      });
+      setSyncLabel(savedToCloud ? 'Pad synced' : 'Saved locally');
+    }, 650);
+  }, [activeTechniquePrompt, onStreakUpdated, padId, showToast, surface, user]);
 
   const handleClear = () => {
     const canvas = canvasRef.current;
@@ -249,7 +327,22 @@ export const Pad: React.FC<PadProps> = ({
     showToast('Canvas cleared!');
   };
 
-  // Get pointer coordinates relative to canvas
+  const handleNewPad = () => {
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    historyRef.current = [];
+    historyIndexRef.current = -1;
+    saveHistoryState();
+    setPadId(createPadId());
+    strokeCountRef.current = 0;
+    hasLoggedPadStreakRef.current = false;
+    setSyncLabel(null);
+    showToast('Started a fresh Pad! Drawing automatically counts for your daily streak.');
+  };
+
   const getCoordinates = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -262,20 +355,20 @@ export const Pad: React.FC<PadProps> = ({
     };
   };
 
-  // Pointer Event Handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    canvas.setPointerCapture(e.pointerId);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const point = getCoordinates(e);
 
-    // Flood fill tool check
     if (tool === 'fill') {
       const dpr = window.devicePixelRatio || 1;
       floodFill(ctx, point.x * dpr, point.y * dpr, color);
       saveHistoryState();
+      schedulePadSyncAndAutoStreak();
       return;
     }
 
@@ -283,12 +376,11 @@ export const Pad: React.FC<PadProps> = ({
     lastPointRef.current = point;
     startShapePointRef.current = point;
 
-    // For brush tools, draw single dot on click
     if (['pen', 'pencil', 'marker', 'sketch', 'eraser'].includes(tool)) {
       drawPhysicsStroke(
         ctx,
         point,
-        { x: point.x + 0.1, y: point.y + 0.1 },
+        { x: point.x + 0.2, y: point.y + 0.2 },
         { tool, surface, color, size, opacity },
         1
       );
@@ -298,7 +390,7 @@ export const Pad: React.FC<PadProps> = ({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current || !lastPointRef.current) return;
 
-    const currentPoint = getCoordinates(e);
+    const rawPoint = getCoordinates(e);
     const canvas = canvasRef.current;
     const previewCanvas = previewCanvasRef.current;
     if (!canvas || !previewCanvas) return;
@@ -307,9 +399,7 @@ export const Pad: React.FC<PadProps> = ({
     const pCtx = previewCanvas.getContext('2d');
     if (!ctx || !pCtx) return;
 
-    // Check if drawing geometric shapes
     if (['line', 'rectangle', 'circle', 'arrow'].includes(tool)) {
-      // Clear preview overlay
       pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
 
       const start = startShapePointRef.current || lastPointRef.current;
@@ -324,37 +414,36 @@ export const Pad: React.FC<PadProps> = ({
       if (tool === 'line') {
         pCtx.beginPath();
         pCtx.moveTo(start.x, start.y);
-        pCtx.lineTo(currentPoint.x, currentPoint.y);
+        pCtx.lineTo(rawPoint.x, rawPoint.y);
         pCtx.stroke();
       } else if (tool === 'rectangle') {
-        const x = Math.min(start.x, currentPoint.x);
-        const y = Math.min(start.y, currentPoint.y);
-        const w = Math.abs(currentPoint.x - start.x);
-        const h = Math.abs(currentPoint.y - start.y);
+        const x = Math.min(start.x, rawPoint.x);
+        const y = Math.min(start.y, rawPoint.y);
+        const w = Math.abs(rawPoint.x - start.x);
+        const h = Math.abs(rawPoint.y - start.y);
         pCtx.strokeRect(x, y, w, h);
       } else if (tool === 'circle') {
-        const radius = Math.hypot(currentPoint.x - start.x, currentPoint.y - start.y);
+        const radius = Math.hypot(rawPoint.x - start.x, rawPoint.y - start.y);
         pCtx.beginPath();
         pCtx.arc(start.x, start.y, radius, 0, Math.PI * 2);
         pCtx.stroke();
       } else if (tool === 'arrow') {
-        // Draw line with arrowhead
         pCtx.beginPath();
         pCtx.moveTo(start.x, start.y);
-        pCtx.lineTo(currentPoint.x, currentPoint.y);
+        pCtx.lineTo(rawPoint.x, rawPoint.y);
         pCtx.stroke();
 
-        const angle = Math.atan2(currentPoint.y - start.y, currentPoint.x - start.x);
+        const angle = Math.atan2(rawPoint.y - start.y, rawPoint.x - start.x);
         const headLength = Math.max(12, size * 3);
         pCtx.beginPath();
-        pCtx.moveTo(currentPoint.x, currentPoint.y);
+        pCtx.moveTo(rawPoint.x, rawPoint.y);
         pCtx.lineTo(
-          currentPoint.x - headLength * Math.cos(angle - Math.PI / 6),
-          currentPoint.y - headLength * Math.sin(angle - Math.PI / 6)
+          rawPoint.x - headLength * Math.cos(angle - Math.PI / 6),
+          rawPoint.y - headLength * Math.sin(angle - Math.PI / 6)
         );
         pCtx.lineTo(
-          currentPoint.x - headLength * Math.cos(angle + Math.PI / 6),
-          currentPoint.y - headLength * Math.sin(angle + Math.PI / 6)
+          rawPoint.x - headLength * Math.cos(angle + Math.PI / 6),
+          rawPoint.y - headLength * Math.sin(angle + Math.PI / 6)
         );
         pCtx.closePath();
         pCtx.fill();
@@ -364,10 +453,21 @@ export const Pad: React.FC<PadProps> = ({
       return;
     }
 
-    // Freehand drawing with physics
-    const dist = Math.hypot(currentPoint.x - lastPointRef.current.x, currentPoint.y - lastPointRef.current.y);
-    const dt = (currentPoint.time || Date.now()) - (lastPointRef.current.time || Date.now());
-    const speed = dt > 0 ? (dist / dt) * 10 : 1;
+    // Apply physical drag damping according to active substrate
+    const drag = getSurfaceDragFactor(surface);
+    const currentPoint: Point = {
+      x: lastPointRef.current.x + (rawPoint.x - lastPointRef.current.x) * drag,
+      y: lastPointRef.current.y + (rawPoint.y - lastPointRef.current.y) * drag,
+      pressure: rawPoint.pressure,
+      time: rawPoint.time,
+    };
+
+    const dist = Math.hypot(
+      currentPoint.x - lastPointRef.current.x,
+      currentPoint.y - lastPointRef.current.y
+    );
+    const dt = Math.max(1, (currentPoint.time || Date.now()) - (lastPointRef.current.time || Date.now()));
+    const speed = (dist / dt) * 2.2;
 
     drawPhysicsStroke(
       ctx,
@@ -392,60 +492,28 @@ export const Pad: React.FC<PadProps> = ({
     const pCtx = previewCanvas.getContext('2d');
     if (!ctx || !pCtx) return;
 
-    // If we were drawing a shape, commit preview to main canvas
     if (['line', 'rectangle', 'circle', 'arrow'].includes(tool)) {
-      ctx.drawImage(previewCanvas, 0, 0, canvas.width / (window.devicePixelRatio || 1), canvas.height / (window.devicePixelRatio || 1));
+      ctx.drawImage(
+        previewCanvas,
+        0,
+        0,
+        canvas.width / (window.devicePixelRatio || 1),
+        canvas.height / (window.devicePixelRatio || 1)
+      );
       pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
     }
 
     lastPointRef.current = null;
     startShapePointRef.current = null;
     saveHistoryState();
+    schedulePadSyncAndAutoStreak();
   };
 
-  // Log to daily streak
-  const handleSaveToStreak = async () => {
-    if (isSavingStreak) return;
-    if (!user) {
-      showToast('Sign in or create an account to save your streak!');
-      onOpenAuth();
-      return;
-    }
-
-    setIsSavingStreak(true);
-    try {
-      const artistName = user.name ? `${user.name}'s ` : '';
-      const title = activeTechniquePrompt || `${artistName}Study on ${surface.toUpperCase()} surface`;
-      const result = await recordDailyDrawing(title, surface);
-
-      if (result.requiresAuth || !result.updatedProfile) {
-        showToast(result.message);
-        if (result.requiresAuth) onOpenAuth();
-        return;
-      }
-
-      // Trigger celebratory confetti burst
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.7 },
-        colors: ['#5294A6', '#B85333', '#B59A57', '#F5F2EB']
-      });
-
-      onStreakUpdated(result.updatedProfile, result.message);
-      showToast(result.message);
-    } finally {
-      setIsSavingStreak(false);
-    }
-  };
-
-  // Export functions
   const handleExportPNG = (includeBackground: boolean) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     if (!includeBackground) {
-      // Export transparent
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
@@ -453,7 +521,6 @@ export const Pad: React.FC<PadProps> = ({
       a.click();
       showToast('Exported transparent PNG!');
     } else {
-      // Create temporary canvas with surface background rendered
       const tempCanvas = document.createElement('canvas');
       tempCanvas.width = canvas.width;
       tempCanvas.height = canvas.height;
@@ -464,9 +531,8 @@ export const Pad: React.FC<PadProps> = ({
       tCtx.fillStyle = surfaceStyle.backgroundColor;
       tCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
 
-      // Draw grid if active
       if (showGrid && surface === 'whiteboard') {
-        tCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        tCtx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
         tCtx.lineWidth = 1;
         for (let x = 0; x < tempCanvas.width; x += 30) {
           tCtx.beginPath();
@@ -482,7 +548,6 @@ export const Pad: React.FC<PadProps> = ({
         }
       }
 
-      // Draw artwork
       tCtx.drawImage(canvas, 0, 0);
 
       const url = tempCanvas.toDataURL('image/png');
@@ -507,28 +572,28 @@ export const Pad: React.FC<PadProps> = ({
         ]);
         showToast('Artwork copied to clipboard!');
       });
-    } catch (e) {
+    } catch {
       showToast('Clipboard copy failed. Try Exporting PNG instead.');
     }
     setShowExportMenu(false);
   };
 
-  // Surface texture details
   const surfaceStyle = createSurfaceTexture(surface);
+  const todayKey = getLocalDateKey();
+  const streakSecuredToday = Boolean(user && user.lastDrawnDate === todayKey);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 animate-fadeIn">
       
-      {/* Active Technique Preset Banner if navigated from Discover */}
       {activeTechniquePrompt && (
-        <div className="p-3 bg-gradient-to-r from-brand-cyan/20 via-brand-purple/20 to-transparent border border-brand-cyan/40 rounded-xl flex items-center justify-between text-xs animate-fadeIn">
-          <div className="flex items-center gap-2 text-slate-200">
-            <Sparkles className="w-4 h-4 text-brand-cyan shrink-0" />
-            <span>Practicing Technique: <strong className="text-white">{activeTechniquePrompt}</strong></span>
+        <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-center justify-between text-xs animate-fadeIn">
+          <div className="flex items-center gap-2 text-slate-800">
+            <Sparkles className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>Practicing Technique: <strong className="text-slate-900">{activeTechniquePrompt}</strong></span>
           </div>
           <button
             onClick={onClearTechniquePrompt}
-            className="text-slate-400 hover:text-white px-2 py-0.5 rounded bg-dark-900 border border-slate-700"
+            className="text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-white border border-slate-200"
           >
             Dismiss
           </button>
@@ -536,24 +601,24 @@ export const Pad: React.FC<PadProps> = ({
       )}
 
       {/* Top Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-dark-850/90 border border-slate-800 rounded-2xl shadow-xl backdrop-blur-md">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-2xl shadow-sm">
         
-        {/* Surface Selection Selector */}
+        {/* Surface Selection */}
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 hidden sm:inline">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 hidden sm:inline">
             Surface:
           </span>
-          <div className="flex p-1 bg-dark-900 rounded-xl border border-slate-800 text-xs font-semibold">
+          <div className="flex p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
             
             <button
               onClick={() => {
                 setSurface('whiteboard');
-                showToast('Switched to Whiteboard: Smooth & Crisp');
+                showToast('Whiteboard active: smooth dry-erase finish');
               }}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
                 surface === 'whiteboard'
-                  ? 'bg-brand-cyan text-dark-900 shadow-md shadow-brand-cyan/25'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-sky-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <span>Whiteboard</span>
@@ -562,41 +627,41 @@ export const Pad: React.FC<PadProps> = ({
             <button
               onClick={() => {
                 setSurface('paper');
-                showToast('Paper Physics Active: Grain tooth & ink bleed absorption');
+                showToast('Paper Physics active: slow strokes absorb & bleed, fast strokes skim tooth');
               }}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
                 surface === 'paper'
-                  ? 'bg-gradient-to-r from-brand-purple to-brand-pink text-white shadow-md shadow-brand-purple/30'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-rose-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Paper (Physics)</span>
+              <span>Paper</span>
             </button>
 
             <button
               onClick={() => {
                 setSurface('sketch');
-                showToast('Switched to Sketch: Charcoal tooth & graphite drag');
+                showToast('Sketchbook active: laid heavy grain & tactile resistance');
               }}
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
                 surface === 'sketch'
-                  ? 'bg-brand-orange text-dark-900 shadow-md shadow-brand-orange/25'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-amber-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>Sketch</span>
+              <span>Sketchbook</span>
             </button>
           </div>
         </div>
 
-        {/* Center: Undo, Redo, Clear, Grid */}
+        {/* Center: Undo, Redo, Clear, Grid, New Pad */}
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleUndo}
             disabled={!canUndo}
             title="Undo (Ctrl+Z)"
-            className="p-2 rounded-xl bg-dark-900 hover:bg-dark-800 disabled:opacity-40 text-slate-300 hover:text-white border border-slate-800 transition-colors"
+            className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 transition-colors"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -605,20 +670,20 @@ export const Pad: React.FC<PadProps> = ({
             onClick={handleRedo}
             disabled={!canRedo}
             title="Redo (Ctrl+Y)"
-            className="p-2 rounded-xl bg-dark-900 hover:bg-dark-800 disabled:opacity-40 text-slate-300 hover:text-white border border-slate-800 transition-colors"
+            className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 transition-colors"
           >
             <Redo2 className="w-4 h-4" />
           </button>
 
-          <div className="w-[1px] h-6 bg-slate-800 mx-1"></div>
+          <div className="w-[1px] h-6 bg-slate-200 mx-1"></div>
 
           <button
             onClick={() => setShowGrid(!showGrid)}
             title="Toggle Alignment Grid"
             className={`p-2 rounded-xl border transition-colors ${
               showGrid
-                ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan'
-                : 'bg-dark-900 hover:bg-dark-800 border-slate-800 text-slate-400'
+                ? 'bg-sky-50 border-sky-400 text-sky-600'
+                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
             }`}
           >
             <Grid className="w-4 h-4" />
@@ -627,57 +692,82 @@ export const Pad: React.FC<PadProps> = ({
           <button
             onClick={handleClear}
             title="Clear Canvas"
-            className="p-2 rounded-xl bg-dark-900 hover:bg-red-500/20 hover:text-red-400 border border-slate-800 text-slate-400 transition-colors"
+            className="p-2 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-600 border border-slate-200 text-slate-600 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>
+
+          <button
+            onClick={handleNewPad}
+            title="Create New Daily Pad"
+            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-semibold transition-all flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Pad</span>
+          </button>
         </div>
 
-        {/* Right: Save to Streak & Export */}
+        {/* Right: Auto-Streak Status & Export */}
         <div className="flex items-center gap-2">
           
-          <button
-            onClick={handleSaveToStreak}
-            className="py-1.5 px-3.5 rounded-xl bg-gradient-to-r from-brand-orange to-brand-yellow hover:brightness-110 text-dark-900 text-xs font-bold shadow-md shadow-brand-orange/20 active:scale-95 transition-all flex items-center gap-1.5"
-          >
-            <Flame className="w-4 h-4 text-dark-900 fill-current" />
-            <span>Save to Streak</span>
-          </button>
+          {user ? (
+            <div
+              className={`py-1.5 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                streakSecuredToday
+                  ? 'bg-amber-50 border-amber-300 text-amber-800'
+                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              <Flame className={`w-3.5 h-3.5 ${streakSecuredToday ? 'text-rose-500' : 'text-slate-400'}`} />
+              <span>
+                {streakSecuredToday
+                  ? `Streak ${user.streak}d • Auto-counted`
+                  : `Draw to count ${user.streak > 0 ? `${user.streak}d` : 'daily'} streak`}
+              </span>
+            </div>
+          ) : (
+            <button
+              onClick={onOpenAuth}
+              className="py-1.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold transition-colors flex items-center gap-1.5"
+            >
+              <Flame className="w-3.5 h-3.5 text-rose-500" />
+              <span>Sign in for Auto-Streak</span>
+            </button>
+          )}
 
           <div className="relative">
             <button
               onClick={() => setShowExportMenu(!showExportMenu)}
-              className="py-1.5 px-3 rounded-xl bg-dark-900 hover:bg-dark-800 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5"
+              className="py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
             >
-              <Download className="w-4 h-4 text-brand-cyan" />
+              <Download className="w-4 h-4 text-sky-400" />
               <span>Export</span>
             </button>
 
-            {/* Export Dropdown */}
             {showExportMenu && (
               <div 
-                className="absolute right-0 mt-2 w-52 rounded-xl bg-dark-850 border border-slate-800 shadow-2xl p-1.5 z-50 animate-fadeIn"
+                className="absolute right-0 mt-2 w-52 rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 z-50 animate-fadeIn"
                 onMouseLeave={() => setShowExportMenu(false)}
               >
                 <button
                   onClick={() => handleExportPNG(false)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-dark-800 flex items-center justify-between"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:text-slate-950 hover:bg-slate-50 flex items-center justify-between"
                 >
                   <span>PNG (Transparent)</span>
-                  <span className="text-[10px] text-slate-500">.png</span>
+                  <span className="text-[10px] text-slate-400">.png</span>
                 </button>
                 <button
                   onClick={() => handleExportPNG(true)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-dark-800 flex items-center justify-between"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:text-slate-950 hover:bg-slate-50 flex items-center justify-between"
                 >
                   <span>PNG (with {surface})</span>
-                  <span className="text-[10px] text-brand-cyan">Recommended</span>
+                  <span className="text-[10px] text-sky-600 font-semibold">Recommended</span>
                 </button>
                 <button
                   onClick={handleCopyToClipboard}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-dark-800 flex items-center gap-2"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:text-slate-950 hover:bg-slate-50 flex items-center gap-2"
                 >
-                  <Copy className="w-3.5 h-3.5 text-brand-purple" />
+                  <Copy className="w-3.5 h-3.5 text-indigo-500" />
                   <span>Copy to Clipboard</span>
                 </button>
               </div>
@@ -688,38 +778,35 @@ export const Pad: React.FC<PadProps> = ({
 
       </div>
 
-      {/* Main Workspace: Left Tool Bar & Canvas Area */}
+      {/* Main Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         
-        {/* Left Floating Tools & Colors Panel */}
+        {/* Left Tools & Colors Panel */}
         <div className="lg:col-span-3 space-y-4">
           
-          {/* Tool Palette */}
-          <div className="p-4 bg-dark-850/90 border border-slate-800 rounded-2xl shadow-xl space-y-4">
+          <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-4">
             
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Drawing Tools
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-purple/20 text-brand-purple font-semibold capitalize">
+              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold capitalize">
                 {tool} active
               </span>
             </div>
 
-            {/* Tool grid */}
             <div className="grid grid-cols-5 gap-2">
-              
               <button
                 onClick={() => setTool('pen')}
-                title="Pen (Gel/Smooth)"
+                title="Pen (Ink)"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'pen'
-                    ? 'bg-brand-cyan text-dark-900 border-brand-cyan shadow-md shadow-brand-cyan/25'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <PenTool className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Pen</span>
+                <span className="text-[9px] font-semibold">Pen</span>
               </button>
 
               <button
@@ -727,12 +814,12 @@ export const Pad: React.FC<PadProps> = ({
                 title="Pencil (Graphite)"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'pencil'
-                    ? 'bg-brand-cyan text-dark-900 border-brand-cyan shadow-md shadow-brand-cyan/25'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Edit2 className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Pencil</span>
+                <span className="text-[9px] font-semibold">Pencil</span>
               </button>
 
               <button
@@ -740,12 +827,12 @@ export const Pad: React.FC<PadProps> = ({
                 title="Marker (Chisel/Wash)"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'marker'
-                    ? 'bg-brand-cyan text-dark-900 border-brand-cyan shadow-md shadow-brand-cyan/25'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Highlighter className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Marker</span>
+                <span className="text-[9px] font-semibold">Marker</span>
               </button>
 
               <button
@@ -753,12 +840,12 @@ export const Pad: React.FC<PadProps> = ({
                 title="Sketch (Charcoal)"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'sketch'
-                    ? 'bg-brand-cyan text-dark-900 border-brand-cyan shadow-md shadow-brand-cyan/25'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Brush className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Sketch</span>
+                <span className="text-[9px] font-semibold">Sketch</span>
               </button>
 
               <button
@@ -766,26 +853,25 @@ export const Pad: React.FC<PadProps> = ({
                 title="Eraser (E)"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'eraser'
-                    ? 'bg-brand-pink text-white border-brand-pink shadow-md shadow-brand-pink/25'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Eraser className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Eraser</span>
+                <span className="text-[9px] font-semibold">Eraser</span>
               </button>
 
-              {/* Shapes */}
               <button
                 onClick={() => setTool('line')}
                 title="Line"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'line'
-                    ? 'bg-brand-purple text-white border-brand-purple shadow'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Minus className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Line</span>
+                <span className="text-[9px] font-semibold">Line</span>
               </button>
 
               <button
@@ -793,12 +879,12 @@ export const Pad: React.FC<PadProps> = ({
                 title="Rectangle"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'rectangle'
-                    ? 'bg-brand-purple text-white border-brand-purple shadow'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Square className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Rect</span>
+                <span className="text-[9px] font-semibold">Rect</span>
               </button>
 
               <button
@@ -806,12 +892,12 @@ export const Pad: React.FC<PadProps> = ({
                 title="Circle"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'circle'
-                    ? 'bg-brand-purple text-white border-brand-purple shadow'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <Circle className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Circle</span>
+                <span className="text-[9px] font-semibold">Circle</span>
               </button>
 
               <button
@@ -819,12 +905,12 @@ export const Pad: React.FC<PadProps> = ({
                 title="Arrow"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'arrow'
-                    ? 'bg-brand-purple text-white border-brand-purple shadow'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <ArrowUpRight className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Arrow</span>
+                <span className="text-[9px] font-semibold">Arrow</span>
               </button>
 
               <button
@@ -832,21 +918,20 @@ export const Pad: React.FC<PadProps> = ({
                 title="Flood Fill"
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'fill'
-                    ? 'bg-brand-purple text-white border-brand-purple shadow'
-                    : 'bg-dark-900 hover:bg-dark-800 text-slate-300 border-slate-800'
+                    ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
                 <PaintBucket className="w-4 h-4" />
-                <span className="text-[9px] font-medium">Fill</span>
+                <span className="text-[9px] font-semibold">Fill</span>
               </button>
-
             </div>
 
-            {/* Stroke Width Slider with Dynamic Tip Preview */}
-            <div className="space-y-2 pt-2 border-t border-slate-800">
+            {/* Stroke Width */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-300">Stroke Size</span>
-                <span className="text-brand-cyan font-mono">{size}px</span>
+                <span className="font-semibold text-slate-700">Stroke Size</span>
+                <span className="text-sky-600 font-mono font-semibold">{size}px</span>
               </div>
               <div className="flex items-center gap-3">
                 <input
@@ -855,17 +940,14 @@ export const Pad: React.FC<PadProps> = ({
                   max="48"
                   value={size}
                   onChange={(e) => setSize(Number(e.target.value))}
-                  className="w-full accent-brand-cyan h-1.5 bg-dark-900 rounded-lg cursor-pointer"
+                  className="w-full accent-sky-500 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
                 />
-                {/* Visual tip size dot */}
-                <div 
-                  className="w-7 h-7 rounded-lg bg-dark-900 border border-slate-800 flex items-center justify-center shrink-0"
-                >
+                <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
                   <div
-                    className="rounded-full transition-all"
+                    className="rounded-full transition-all border border-slate-300/60"
                     style={{
-                      width: Math.min(22, Math.max(2, size)),
-                      height: Math.min(22, Math.max(2, size)),
+                      width: Math.min(22, Math.max(3, size)),
+                      height: Math.min(22, Math.max(3, size)),
                       backgroundColor: color,
                       opacity: opacity
                     }}
@@ -874,11 +956,11 @@ export const Pad: React.FC<PadProps> = ({
               </div>
             </div>
 
-            {/* Opacity Slider */}
-            <div className="space-y-2 pt-2 border-t border-slate-800">
+            {/* Opacity */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-300">Opacity</span>
-                <span className="text-brand-purple font-mono">{Math.round(opacity * 100)}%</span>
+                <span className="font-semibold text-slate-700">Opacity</span>
+                <span className="text-indigo-600 font-mono font-semibold">{Math.round(opacity * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -887,17 +969,17 @@ export const Pad: React.FC<PadProps> = ({
                 step="0.05"
                 value={opacity}
                 onChange={(e) => setOpacity(Number(e.target.value))}
-                className="w-full accent-brand-purple h-1.5 bg-dark-900 rounded-lg cursor-pointer"
+                className="w-full accent-indigo-500 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
               />
             </div>
 
-            {/* Vibrant Color Swatches */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-800">
+            {/* Color Swatches */}
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-300">Color Palette</span>
+                <span className="font-semibold text-slate-700">Color Palette</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full border border-slate-700" style={{ backgroundColor: color }} />
-                  <span className="text-[10px] text-slate-400 font-mono">{color.toUpperCase()}</span>
+                  <span className="w-3.5 h-3.5 rounded-full border border-slate-300" style={{ backgroundColor: color }} />
+                  <span className="text-[10px] text-slate-500 font-mono">{color.toUpperCase()}</span>
                 </div>
               </div>
 
@@ -910,23 +992,22 @@ export const Pad: React.FC<PadProps> = ({
                       setCustomColor(c.hex);
                     }}
                     title={c.name}
-                    className={`w-full aspect-square rounded-lg transition-transform relative flex items-center justify-center ${
+                    className={`w-full aspect-square rounded-lg border transition-transform relative flex items-center justify-center ${
                       color.toLowerCase() === c.hex.toLowerCase()
-                        ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-dark-850 shadow-md'
-                        : 'hover:scale-105'
+                        ? 'scale-110 ring-2 ring-slate-900 ring-offset-2 border-slate-900 shadow-sm'
+                        : 'border-slate-200 hover:scale-105'
                     }`}
                     style={{ backgroundColor: c.hex }}
                   >
                     {color.toLowerCase() === c.hex.toLowerCase() && (
-                      <Check className={`w-3 h-3 ${c.hex === '#FFFFFF' ? 'text-black' : 'text-white'}`} />
+                      <Check className={`w-3 h-3 ${c.hex === '#FFFFFF' ? 'text-slate-900' : 'text-white'}`} />
                     )}
                   </button>
                 ))}
               </div>
 
-              {/* Custom Color Input */}
               <div className="flex items-center gap-2 pt-1">
-                <label className="text-[11px] text-slate-400 flex items-center gap-1 cursor-pointer">
+                <label className="text-[11px] text-slate-500 flex items-center gap-1 cursor-pointer">
                   <span>Custom:</span>
                   <input
                     type="color"
@@ -947,7 +1028,7 @@ export const Pad: React.FC<PadProps> = ({
                       setColor(e.target.value);
                     }
                   }}
-                  className="flex-1 px-2 py-1 bg-dark-900 border border-slate-800 rounded-lg text-xs font-mono text-white focus:outline-none focus:border-brand-purple"
+                  className="flex-1 px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -955,18 +1036,23 @@ export const Pad: React.FC<PadProps> = ({
 
           </div>
 
-          {/* Paper Physics Active Card Indicator */}
-          <div className="p-3.5 rounded-2xl bg-dark-850/80 border border-slate-800 text-xs space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-white">
-              <span className={`w-2.5 h-2.5 rounded-full ${
-                surface === 'whiteboard' ? 'bg-brand-cyan' : surface === 'paper' ? 'bg-brand-purple' : 'bg-brand-orange'
-              }`}></span>
-              <span className="capitalize">{surface} Surface Active</span>
+          {/* Surface Indicator Card */}
+          <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm text-xs space-y-2">
+            <div className="flex items-center justify-between font-semibold text-slate-900">
+              <div className="flex items-center gap-2">
+                <span className={`w-2.5 h-2.5 rounded-full ${
+                  surface === 'whiteboard' ? 'bg-sky-500' : surface === 'paper' ? 'bg-rose-500' : 'bg-amber-500'
+                }`}></span>
+                <span className="capitalize">{surface === 'sketch' ? 'Sketchbook' : surface} Surface</span>
+              </div>
+              {syncLabel && (
+                <span className="text-[10px] font-mono text-emerald-600">{syncLabel}</span>
+              )}
             </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {surface === 'paper' && 'Realistic paper physics active: strokes exhibit natural ink bleed and velocity-based pigment absorption.'}
-              {surface === 'sketch' && 'Rough sketch canvas active: charcoal and graphite tooth drag with authentic particle scatter.'}
-              {surface === 'whiteboard' && 'Fluid whiteboard active: ultra-crisp edges, zero friction, and instant responsiveness.'}
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              {surface === 'paper' && 'Cold-press cotton physics: slow strokes bleed outward into paper fibers while quick flicks skim across textured ridges.'}
+              {surface === 'sketch' && 'Laid heavy sketchbook tooth: authentic drag resistance fractures graphite and charcoal marks along coarse paper lines.'}
+              {surface === 'whiteboard' && 'Smooth dry-erase finish: frictionless zero-drag response for ultra-clean ink lines and diagrams.'}
             </p>
           </div>
 
@@ -977,25 +1063,24 @@ export const Pad: React.FC<PadProps> = ({
           
           <div 
             ref={containerRef}
-            className="relative w-full rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex-1 min-h-[550px] transition-all"
+            className="relative w-full rounded-2xl overflow-hidden border border-slate-300 shadow-lg flex-1 min-h-[550px] transition-all"
             style={{
               backgroundColor: surfaceStyle.backgroundColor,
-              backgroundImage: surfaceStyle.texturePattern
+              backgroundImage: surfaceStyle.texturePattern,
+              backgroundSize: surfaceStyle.backgroundSize
             }}
           >
-            
-            {/* Optional Grid Overlay */}
             {showGrid && (
               <div 
                 className="absolute inset-0 pointer-events-none z-0"
                 style={{
-                  backgroundImage: `linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px)`,
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(15, 23, 42, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 23, 42, 0.06) 1px, transparent 1px)',
                   backgroundSize: '32px 32px'
                 }}
               />
             )}
 
-            {/* Main Interactive Drawing Canvas */}
             <canvas
               ref={canvasRef}
               onPointerDown={handlePointerDown}
@@ -1005,21 +1090,18 @@ export const Pad: React.FC<PadProps> = ({
               className="absolute inset-0 z-10 canvas-cursor touch-none"
             />
 
-            {/* Preview Canvas for real-time shapes */}
             <canvas
               ref={previewCanvasRef}
               className="absolute inset-0 z-20 pointer-events-none"
             />
 
-            {/* Surface watermark tag */}
-            <div className="absolute bottom-3 right-4 z-30 pointer-events-none opacity-40 select-none text-[11px] font-mono uppercase tracking-widest text-slate-400">
-              SketchDraw • {surface}
+            <div className="absolute bottom-3 right-4 z-30 pointer-events-none opacity-60 select-none text-[11px] font-mono uppercase tracking-widest text-slate-500">
+              SketchDraw • {surface === 'sketch' ? 'sketchbook' : surface}
             </div>
 
-            {/* Toast Notification */}
             {toastMessage && (
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-dark-900/95 border border-brand-purple/40 text-xs font-semibold text-white shadow-2xl shadow-brand-purple/20 backdrop-blur-md animate-fadeIn flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-brand-cyan" />
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-900 shadow-xl animate-fadeIn flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-sky-500" />
                 <span>{toastMessage}</span>
               </div>
             )}

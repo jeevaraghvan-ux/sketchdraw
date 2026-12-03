@@ -4,7 +4,8 @@ import type {
   LeaderboardEntry,
   LeaderboardResponse,
   DrawingSurface,
-  DrawingHistoryItem
+  DrawingHistoryItem,
+  PadRecord
 } from '../types';
 
 const STORAGE_KEYS = {
@@ -12,6 +13,7 @@ const STORAGE_KEYS = {
   LEGACY_STREAK_HISTORY: 'sketchdraw_streak_history',
   USER_PROFILE_PREFIX: 'sketchdraw_profile_',
   STREAK_HISTORY_PREFIX: 'sketchdraw_history_',
+  LOCAL_PADS: 'sketchdraw_local_pads',
   SUPABASE_URL: 'sketchdraw_supabase_url',
   SUPABASE_KEY: 'sketchdraw_supabase_key',
 };
@@ -824,3 +826,80 @@ export async function getLeaderboard(
     error: 'Supabase is not configured.',
   };
 }
+
+function saveLocalPadRecord(pad: PadRecord) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.LOCAL_PADS);
+    const list: PadRecord[] = raw ? JSON.parse(raw) : [];
+    const filtered = list.filter((p) => p.id !== pad.id);
+    filtered.unshift(pad);
+    localStorage.setItem(STORAGE_KEYS.LOCAL_PADS, JSON.stringify(filtered.slice(0, 40)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getLocalPads(): PadRecord[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.LOCAL_PADS);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Automatically persists a created/drawn Pad to Supabase `public.pads`
+ * and local storage cache without requiring any manual upload click.
+ */
+export async function savePadToCloud(params: {
+  id: string;
+  user: UserProfile | null;
+  title: string;
+  surface: DrawingSurface;
+  thumbnailData?: string | null;
+  strokeCount: number;
+}): Promise<{ savedToCloud: boolean }> {
+  const now = new Date().toISOString();
+  const record: PadRecord = {
+    id: params.id,
+    userId: params.user?.id || null,
+    authorName: params.user?.name || 'Guest Sketcher',
+    title: params.title,
+    surface: params.surface,
+    thumbnailData: params.thumbnailData || null,
+    strokeCount: params.strokeCount,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  saveLocalPadRecord(record);
+
+  const client = getSupabaseClient();
+  if (!client) return { savedToCloud: false };
+
+  try {
+    const { error } = await client.from('pads').upsert(
+      {
+        id: record.id,
+        user_id: record.userId,
+        author_name: record.authorName,
+        title: record.title,
+        surface: record.surface,
+        thumbnail_data: record.thumbnailData,
+        stroke_count: record.strokeCount,
+        updated_at: now,
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      return { savedToCloud: false };
+    }
+    return { savedToCloud: true };
+  } catch {
+    return { savedToCloud: false };
+  }
+}
+

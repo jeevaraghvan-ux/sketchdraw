@@ -81,6 +81,29 @@ export interface LeaderboardResponse {
   error?: string;
 }
 
+export interface PadRecord {
+  id: string;
+  userId?: string | null;
+  authorName: string;
+  title: string;
+  surface: DrawingSurface;
+  thumbnailData?: string | null;
+  strokeCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  email?: string;
+  name: string;
+  avatar: string;
+  streak: number;
+  bestStreak: number;
+  totalDrawings: number;
+  createdAt: string;
+}
+
 export interface DailyPrompt {
   id: string;
   date: string;

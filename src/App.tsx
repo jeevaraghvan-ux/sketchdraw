@@ -7,9 +7,10 @@ import { Streak } from './components/Streak';
 import { AuthModal } from './components/AuthModal';
 import { LegalModal } from './components/LegalModals';
 import { OpeningIntro } from './components/OpeningIntro';
+import { AdminModal } from './components/AdminModal';
 import type { UserProfile, DrawingSurface, DrawingTool } from './types';
 import { getCurrentUser, signOutUser, getSupabaseClient } from './services/supabase';
-import { PenTool } from 'lucide-react';
+import { PenTool, Lock } from 'lucide-react';
 
 export function App() {
   const [showIntro, setShowIntro] = useState(false);
@@ -19,6 +20,7 @@ export function App() {
   // Modals
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [legalModalType, setLegalModalType] = useState<'privacy' | 'terms' | null>(null);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
 
   // Presets passed to The Pad
   const [padPresets, setPadPresets] = useState<{
@@ -96,7 +98,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1A1D24] text-slate-100 flex flex-col font-sans selection:bg-[#5294A6]/25 selection:text-white">
+    <div className="min-h-screen bg-[#FAF8F4] text-slate-900 flex flex-col font-sans selection:bg-sky-500/20 selection:text-slate-900">
       
       {/* Top Navigation Bar with Tabs & Sign In button */}
       <Navbar
@@ -152,29 +154,29 @@ export function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/80 bg-dark-950 py-10 px-4 sm:px-6 lg:px-8 mt-auto">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-slate-400">
+      <footer className="border-t border-slate-200 bg-white py-8 px-4 sm:px-6 lg:px-8 mt-auto">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-slate-600">
           
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-brand-pink to-brand-cyan p-0.5">
-              <div className="w-full h-full bg-dark-950 rounded-[6px] flex items-center justify-center">
-                <PenTool className="w-3.5 h-3.5 text-brand-cyan" />
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-rose-500 via-amber-400 to-sky-500 p-0.5 shadow-sm">
+              <div className="w-full h-full bg-white rounded-[6px] flex items-center justify-center">
+                <PenTool className="w-3.5 h-3.5 text-sky-600" />
               </div>
             </div>
             <div>
-              <span className="font-bold text-white text-sm">SketchDraw</span>
+              <span className="font-bold text-slate-900 text-sm">SketchDraw</span>
               <p className="text-[11px] text-slate-500">Free Digital Drawing &amp; Realistic Paper Physics</p>
             </div>
           </div>
 
           {/* Quick tab links */}
-          <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium">
+          <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-medium">
             <button
               onClick={() => {
                 setActiveTab('home');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hover:text-white transition-colors"
+              className="hover:text-slate-950 transition-colors"
             >
               Home
             </button>
@@ -183,7 +185,7 @@ export function App() {
                 setActiveTab('discover');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hover:text-brand-cyan transition-colors"
+              className="hover:text-sky-600 transition-colors"
             >
               Discover
             </button>
@@ -192,7 +194,7 @@ export function App() {
                 setActiveTab('pad');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hover:text-brand-purple transition-colors"
+              className="hover:text-rose-600 transition-colors"
             >
               The Pad
             </button>
@@ -201,7 +203,7 @@ export function App() {
                 setActiveTab('streak');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hover:text-brand-orange transition-colors"
+              className="hover:text-amber-600 transition-colors"
             >
               The Streak
             </button>
@@ -209,7 +211,7 @@ export function App() {
               href="/privacy.html"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-slate-300 transition-colors"
+              className="hover:text-slate-950 transition-colors"
             >
               Privacy Policy
             </a>
@@ -217,7 +219,7 @@ export function App() {
               href="/terms.html"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-slate-300 transition-colors"
+              className="hover:text-slate-950 transition-colors"
             >
               Terms of Service
             </a>
@@ -226,14 +228,24 @@ export function App() {
                 setShowIntro(true);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hover:text-slate-300 transition-colors"
+              className="hover:text-slate-950 transition-colors"
             >
               Replay Opening Sequence
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-slate-500 text-[11px]">
-            <span>Crafted for visual thinkers</span>
+          {/* Made with Vercel Creators + Lock */}
+          <div className="flex items-center gap-2 text-slate-500 text-[11px] font-medium">
+            <span>Made with Vercel Creators</span>
+            <button
+              type="button"
+              onClick={() => setIsAdminModalOpen(true)}
+              title="Creator Moderation Lock"
+              aria-label="Creator Moderation Lock"
+              className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-slate-500 hover:text-rose-600 transition-all"
+            >
+              <Lock className="w-3.5 h-3.5" />
+            </button>
           </div>
 
         </div>
@@ -258,6 +270,16 @@ export function App() {
       <LegalModal
         type={legalModalType}
         onClose={() => setLegalModalType(null)}
+      />
+
+      {/* Creator Admin Moderation Modal */}
+      <AdminModal
+        isOpen={isAdminModalOpen}
+        onClose={() => setIsAdminModalOpen(false)}
+        onDataChanged={async () => {
+          const refreshed = await getCurrentUser();
+          setUser(refreshed);
+        }}
       />
 
     </div>
