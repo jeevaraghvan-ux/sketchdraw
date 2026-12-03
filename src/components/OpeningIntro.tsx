@@ -99,12 +99,12 @@ export const OpeningIntro: React.FC<OpeningIntroProps> = ({ onComplete }) => {
     const render = (now: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      // Bright paper canvas fill
-      ctx.fillStyle = '#FAF8F4';
+      const isDark = document.documentElement.classList.contains('dark');
+      ctx.fillStyle = isDark ? '#0B0F19' : '#FFFFFF';
       ctx.fillRect(0, 0, width, height);
 
       // Draw subtle drafting grid
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.045)';
+      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(15, 23, 42, 0.045)';
       ctx.lineWidth = 1;
       const gridSize = 32;
       for (let x = 0; x < width; x += gridSize) {
@@ -298,17 +298,17 @@ export const OpeningIntro: React.FC<OpeningIntroProps> = ({ onComplete }) => {
 
       {/* Center Title & Slogan (Fades in smoothly) */}
       <div className="absolute inset-x-0 top-[56%] flex flex-col items-center justify-center text-center px-4 pointer-events-none">
-        <h1 className="text-4xl sm:text-6xl font-bold tracking-tight font-display text-slate-900 animate-fadeIn">
+        <h1 className="text-4xl sm:text-6xl font-bold tracking-tight font-display text-slate-900 dark:text-white animate-fadeIn">
           SketchDraw
         </h1>
-        <p className="text-xs uppercase tracking-[0.25em] text-slate-500 font-mono mt-2">
+        <p className="text-xs uppercase tracking-[0.25em] text-slate-500 dark:text-slate-400 font-mono mt-2">
           Think in graphite. Ink it into reality.
         </p>
 
         {/* Phase 3 Interactive Prompt */}
         {phase === 'ready_to_slash' && (
           <div className="mt-8 flex flex-col items-center gap-2 animate-bounce">
-            <div className="px-5 py-2.5 rounded-xl bg-white border border-slate-200 shadow-xl flex items-center gap-2.5 font-mono text-xs text-slate-900">
+            <div className="px-5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl flex items-center gap-2.5 font-mono text-xs text-slate-900 dark:text-white">
               <span className="font-semibold tracking-wide">
                 Draw or drag a stroke to enter
               </span>
@@ -327,7 +327,7 @@ export const OpeningIntro: React.FC<OpeningIntroProps> = ({ onComplete }) => {
           e.stopPropagation();
           triggerRipAndExit();
         }}
-        className="absolute top-6 right-6 z-30 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-mono transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
+        className="absolute top-6 right-6 z-30 px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-mono transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
       >
         <span>Skip Intro</span>
         <span>&times;</span>

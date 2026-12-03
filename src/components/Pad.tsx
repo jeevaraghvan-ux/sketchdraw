@@ -103,7 +103,6 @@ export const Pad: React.FC<PadProps> = ({
   const [showGrid, setShowGrid] = useState<boolean>(false);
   const [customColor, setCustomColor] = useState<string>(initialColor);
 
-  // Active Pad identity & auto-sync state
   const [padId, setPadId] = useState<string>(() => createPadId());
   const strokeCountRef = useRef<number>(0);
   const hasLoggedPadStreakRef = useRef<boolean>(false);
@@ -267,7 +266,6 @@ export const Pad: React.FC<PadProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleUndo, handleRedo]);
 
-  // Automatically save the created pad & update daily streak (no manual upload needed!)
   const schedulePadSyncAndAutoStreak = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -279,7 +277,6 @@ export const Pad: React.FC<PadProps> = ({
     const padTitle =
       activeTechniquePrompt || `${artistName}${surface.toUpperCase()} Pad`;
 
-    // First stroke on a new pad for a signed-in user automatically counts toward today's streak
     if (user && !hasLoggedPadStreakRef.current) {
       hasLoggedPadStreakRef.current = true;
       void recordDailyDrawing(padTitle, surface).then((result) => {
@@ -453,7 +450,6 @@ export const Pad: React.FC<PadProps> = ({
       return;
     }
 
-    // Apply physical drag damping according to active substrate
     const drag = getSurfaceDragFactor(surface);
     const currentPoint: Point = {
       x: lastPointRef.current.x + (rawPoint.x - lastPointRef.current.x) * drag,
@@ -586,14 +582,14 @@ export const Pad: React.FC<PadProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 animate-fadeIn">
       
       {activeTechniquePrompt && (
-        <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-center justify-between text-xs animate-fadeIn">
-          <div className="flex items-center gap-2 text-slate-800">
-            <Sparkles className="w-4 h-4 text-sky-600 shrink-0" />
-            <span>Practicing Technique: <strong className="text-slate-900">{activeTechniquePrompt}</strong></span>
+        <div className="p-3 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl flex items-center justify-between text-xs animate-fadeIn">
+          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-200">
+            <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+            <span>Practicing Technique: <strong className="text-slate-900 dark:text-white">{activeTechniquePrompt}</strong></span>
           </div>
           <button
             onClick={onClearTechniquePrompt}
-            className="text-slate-600 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-white border border-slate-200"
+            className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
           >
             Dismiss
           </button>
@@ -601,14 +597,13 @@ export const Pad: React.FC<PadProps> = ({
       )}
 
       {/* Top Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-2xl shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm">
         
-        {/* Surface Selection */}
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 hidden sm:inline">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 hidden sm:inline">
             Surface:
           </span>
-          <div className="flex p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
+          <div className="flex p-1 bg-slate-100 dark:bg-[#0B0F19] rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold">
             
             <button
               onClick={() => {
@@ -618,7 +613,7 @@ export const Pad: React.FC<PadProps> = ({
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
                 surface === 'whiteboard'
                   ? 'bg-sky-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <span>Whiteboard</span>
@@ -632,7 +627,7 @@ export const Pad: React.FC<PadProps> = ({
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
                 surface === 'paper'
                   ? 'bg-rose-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -647,7 +642,7 @@ export const Pad: React.FC<PadProps> = ({
               className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
                 surface === 'sketch'
                   ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <span>Sketchbook</span>
@@ -655,13 +650,12 @@ export const Pad: React.FC<PadProps> = ({
           </div>
         </div>
 
-        {/* Center: Undo, Redo, Clear, Grid, New Pad */}
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleUndo}
             disabled={!canUndo}
             title="Undo (Ctrl+Z)"
-            className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 transition-colors"
+            className="p-2 rounded-xl bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition-colors"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -670,20 +664,20 @@ export const Pad: React.FC<PadProps> = ({
             onClick={handleRedo}
             disabled={!canRedo}
             title="Redo (Ctrl+Y)"
-            className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 transition-colors"
+            className="p-2 rounded-xl bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 transition-colors"
           >
             <Redo2 className="w-4 h-4" />
           </button>
 
-          <div className="w-[1px] h-6 bg-slate-200 mx-1"></div>
+          <div className="w-[1px] h-6 bg-slate-200 dark:bg-slate-800 mx-1"></div>
 
           <button
             onClick={() => setShowGrid(!showGrid)}
             title="Toggle Alignment Grid"
             className={`p-2 rounded-xl border transition-colors ${
               showGrid
-                ? 'bg-sky-50 border-sky-400 text-sky-600'
-                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
+                ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-400 dark:border-sky-500 text-sky-600 dark:text-sky-400'
+                : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
             }`}
           >
             <Grid className="w-4 h-4" />
@@ -692,7 +686,7 @@ export const Pad: React.FC<PadProps> = ({
           <button
             onClick={handleClear}
             title="Clear Canvas"
-            className="p-2 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-600 border border-slate-200 text-slate-600 transition-colors"
+            className="p-2 rounded-xl bg-slate-50 dark:bg-[#0B0F19] hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -700,22 +694,21 @@ export const Pad: React.FC<PadProps> = ({
           <button
             onClick={handleNewPad}
             title="Create New Daily Pad"
-            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-semibold transition-all flex items-center gap-1"
+            className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-200 dark:border-emerald-800 text-xs font-semibold transition-all flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New Pad</span>
           </button>
         </div>
 
-        {/* Right: Auto-Streak Status & Export */}
         <div className="flex items-center gap-2">
           
           {user ? (
             <div
               className={`py-1.5 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
                 streakSecuredToday
-                  ? 'bg-amber-50 border-amber-300 text-amber-800'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                  : 'bg-slate-50 dark:bg-[#0B0F19] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
               }`}
             >
               <Flame className={`w-3.5 h-3.5 ${streakSecuredToday ? 'text-rose-500' : 'text-slate-400'}`} />
@@ -728,7 +721,7 @@ export const Pad: React.FC<PadProps> = ({
           ) : (
             <button
               onClick={onOpenAuth}
-              className="py-1.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold transition-colors flex items-center gap-1.5"
+              className="py-1.5 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-xs font-semibold transition-colors flex items-center gap-1.5"
             >
               <Flame className="w-3.5 h-3.5 text-rose-500" />
               <span>Sign in for Auto-Streak</span>
@@ -738,7 +731,7 @@ export const Pad: React.FC<PadProps> = ({
           <div className="relative">
             <button
               onClick={() => setShowExportMenu(!showExportMenu)}
-              className="py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+              className="py-1.5 px-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
             >
               <Download className="w-4 h-4 text-sky-400" />
               <span>Export</span>
@@ -746,28 +739,28 @@ export const Pad: React.FC<PadProps> = ({
 
             {showExportMenu && (
               <div 
-                className="absolute right-0 mt-2 w-52 rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 z-50 animate-fadeIn"
+                className="absolute right-0 mt-2 w-52 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 z-50 animate-fadeIn"
                 onMouseLeave={() => setShowExportMenu(false)}
               >
                 <button
                   onClick={() => handleExportPNG(false)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:text-slate-950 hover:bg-slate-50 flex items-center justify-between"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between"
                 >
                   <span>PNG (Transparent)</span>
                   <span className="text-[10px] text-slate-400">.png</span>
                 </button>
                 <button
                   onClick={() => handleExportPNG(true)}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:text-slate-950 hover:bg-slate-50 flex items-center justify-between"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between"
                 >
                   <span>PNG (with {surface})</span>
-                  <span className="text-[10px] text-sky-600 font-semibold">Recommended</span>
+                  <span className="text-[10px] text-sky-600 dark:text-sky-400 font-semibold">Recommended</span>
                 </button>
                 <button
                   onClick={handleCopyToClipboard}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:text-slate-950 hover:bg-slate-50 flex items-center gap-2"
+                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2"
                 >
-                  <Copy className="w-3.5 h-3.5 text-indigo-500" />
+                  <Copy className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
                   <span>Copy to Clipboard</span>
                 </button>
               </div>
@@ -784,13 +777,13 @@ export const Pad: React.FC<PadProps> = ({
         {/* Left Tools & Colors Panel */}
         <div className="lg:col-span-3 space-y-4">
           
-          <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-4">
+          <div className="p-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-4">
             
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                 Drawing Tools
               </span>
-              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold capitalize">
+              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold capitalize">
                 {tool} active
               </span>
             </div>
@@ -802,7 +795,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'pen'
                     ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <PenTool className="w-4 h-4" />
@@ -815,7 +808,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'pencil'
                     ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Edit2 className="w-4 h-4" />
@@ -828,7 +821,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'marker'
                     ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Highlighter className="w-4 h-4" />
@@ -841,7 +834,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'sketch'
                     ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Brush className="w-4 h-4" />
@@ -854,7 +847,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'eraser'
                     ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Eraser className="w-4 h-4" />
@@ -867,7 +860,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'line'
                     ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Minus className="w-4 h-4" />
@@ -880,7 +873,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'rectangle'
                     ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Square className="w-4 h-4" />
@@ -893,7 +886,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'circle'
                     ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <Circle className="w-4 h-4" />
@@ -906,7 +899,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'arrow'
                     ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <ArrowUpRight className="w-4 h-4" />
@@ -919,7 +912,7 @@ export const Pad: React.FC<PadProps> = ({
                 className={`p-2.5 rounded-xl border flex flex-col items-center gap-1 transition-all ${
                   tool === 'fill'
                     ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    : 'bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <PaintBucket className="w-4 h-4" />
@@ -927,11 +920,10 @@ export const Pad: React.FC<PadProps> = ({
               </button>
             </div>
 
-            {/* Stroke Width */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-700">Stroke Size</span>
-                <span className="text-sky-600 font-mono font-semibold">{size}px</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">Stroke Size</span>
+                <span className="text-sky-600 dark:text-sky-400 font-mono font-semibold">{size}px</span>
               </div>
               <div className="flex items-center gap-3">
                 <input
@@ -940,11 +932,11 @@ export const Pad: React.FC<PadProps> = ({
                   max="48"
                   value={size}
                   onChange={(e) => setSize(Number(e.target.value))}
-                  className="w-full accent-sky-500 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                  className="w-full accent-sky-500 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg cursor-pointer"
                 />
-                <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
                   <div
-                    className="rounded-full transition-all border border-slate-300/60"
+                    className="rounded-full transition-all border border-slate-300/60 dark:border-slate-700"
                     style={{
                       width: Math.min(22, Math.max(3, size)),
                       height: Math.min(22, Math.max(3, size)),
@@ -956,11 +948,10 @@ export const Pad: React.FC<PadProps> = ({
               </div>
             </div>
 
-            {/* Opacity */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-700">Opacity</span>
-                <span className="text-indigo-600 font-mono font-semibold">{Math.round(opacity * 100)}%</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">Opacity</span>
+                <span className="text-indigo-600 dark:text-indigo-400 font-mono font-semibold">{Math.round(opacity * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -969,17 +960,16 @@ export const Pad: React.FC<PadProps> = ({
                 step="0.05"
                 value={opacity}
                 onChange={(e) => setOpacity(Number(e.target.value))}
-                className="w-full accent-indigo-500 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                className="w-full accent-indigo-500 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg cursor-pointer"
               />
             </div>
 
-            {/* Color Swatches */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-700">Color Palette</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300">Color Palette</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full border border-slate-300" style={{ backgroundColor: color }} />
-                  <span className="text-[10px] text-slate-500 font-mono">{color.toUpperCase()}</span>
+                  <span className="w-3.5 h-3.5 rounded-full border border-slate-300 dark:border-slate-600" style={{ backgroundColor: color }} />
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{color.toUpperCase()}</span>
                 </div>
               </div>
 
@@ -994,8 +984,8 @@ export const Pad: React.FC<PadProps> = ({
                     title={c.name}
                     className={`w-full aspect-square rounded-lg border transition-transform relative flex items-center justify-center ${
                       color.toLowerCase() === c.hex.toLowerCase()
-                        ? 'scale-110 ring-2 ring-slate-900 ring-offset-2 border-slate-900 shadow-sm'
-                        : 'border-slate-200 hover:scale-105'
+                        ? 'scale-110 ring-2 ring-slate-900 dark:ring-white ring-offset-2 dark:ring-offset-slate-900 border-slate-900 dark:border-white shadow-sm'
+                        : 'border-slate-200 dark:border-slate-700 hover:scale-105'
                     }`}
                     style={{ backgroundColor: c.hex }}
                   >
@@ -1007,7 +997,7 @@ export const Pad: React.FC<PadProps> = ({
               </div>
 
               <div className="flex items-center gap-2 pt-1">
-                <label className="text-[11px] text-slate-500 flex items-center gap-1 cursor-pointer">
+                <label className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 cursor-pointer">
                   <span>Custom:</span>
                   <input
                     type="color"
@@ -1028,7 +1018,7 @@ export const Pad: React.FC<PadProps> = ({
                       setColor(e.target.value);
                     }
                   }}
-                  className="flex-1 px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900 focus:outline-none focus:border-sky-500"
+                  className="flex-1 px-2 py-1 bg-slate-50 dark:bg-[#0B0F19] border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -1036,9 +1026,8 @@ export const Pad: React.FC<PadProps> = ({
 
           </div>
 
-          {/* Surface Indicator Card */}
-          <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm text-xs space-y-2">
-            <div className="flex items-center justify-between font-semibold text-slate-900">
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-sm text-xs space-y-2">
+            <div className="flex items-center justify-between font-semibold text-slate-900 dark:text-white">
               <div className="flex items-center gap-2">
                 <span className={`w-2.5 h-2.5 rounded-full ${
                   surface === 'whiteboard' ? 'bg-sky-500' : surface === 'paper' ? 'bg-rose-500' : 'bg-amber-500'
@@ -1046,10 +1035,10 @@ export const Pad: React.FC<PadProps> = ({
                 <span className="capitalize">{surface === 'sketch' ? 'Sketchbook' : surface} Surface</span>
               </div>
               {syncLabel && (
-                <span className="text-[10px] font-mono text-emerald-600">{syncLabel}</span>
+                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">{syncLabel}</span>
               )}
             </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
               {surface === 'paper' && 'Cold-press cotton physics: slow strokes bleed outward into paper fibers while quick flicks skim across textured ridges.'}
               {surface === 'sketch' && 'Laid heavy sketchbook tooth: authentic drag resistance fractures graphite and charcoal marks along coarse paper lines.'}
               {surface === 'whiteboard' && 'Smooth dry-erase finish: frictionless zero-drag response for ultra-clean ink lines and diagrams.'}
@@ -1058,12 +1047,12 @@ export const Pad: React.FC<PadProps> = ({
 
         </div>
 
-        {/* Right Canvas Drawing Area */}
+        {/* Right Canvas Drawing Area (physical paper substrates remain crisp light surfaces) */}
         <div className="lg:col-span-9 flex flex-col">
           
           <div 
             ref={containerRef}
-            className="relative w-full rounded-2xl overflow-hidden border border-slate-300 shadow-lg flex-1 min-h-[550px] transition-all"
+            className="relative w-full rounded-2xl overflow-hidden border border-slate-300 dark:border-slate-700 shadow-lg flex-1 min-h-[550px] transition-all"
             style={{
               backgroundColor: surfaceStyle.backgroundColor,
               backgroundImage: surfaceStyle.texturePattern,
@@ -1100,7 +1089,7 @@ export const Pad: React.FC<PadProps> = ({
             </div>
 
             {toastMessage && (
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-900 shadow-xl animate-fadeIn flex items-center gap-2">
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white shadow-xl animate-fadeIn flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-sky-500" />
                 <span>{toastMessage}</span>
               </div>
